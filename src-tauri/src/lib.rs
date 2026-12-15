@@ -2604,27 +2604,6 @@ async fn fetch_openai_models(
 }
 
 #[tauri::command]
-async fn check_desktop_control_permissions(
-  webview: tauri::Webview,
-) -> Result<desktop_tools::DesktopPermissionStatus, String> {
-  if webview.label() != "manager" {
-    return Err("仅账号管理页可以检查桌面控制权限".to_string());
-  }
-  Ok(desktop_tools::check_permissions())
-}
-
-#[tauri::command]
-async fn open_desktop_permission_settings(
-  webview: tauri::Webview,
-  kind: String,
-) -> Result<(), String> {
-  if webview.label() != "manager" {
-    return Err("仅账号管理页可以打开权限设置".to_string());
-  }
-  desktop_tools::open_permission_settings(&kind)
-}
-
-#[tauri::command]
 async fn update_computer_use_settings(
   app: AppHandle,
   mgr: State<'_, Arc<SessionManager>>,
@@ -2635,46 +2614,6 @@ async fn update_computer_use_settings(
     return Err("仅账号管理页可以修改桌面控制设置".to_string());
   }
   mgr.update_computer_use_settings(&app, settings).await
-}
-
-#[tauri::command]
-async fn stop_desktop_control(
-  app: AppHandle,
-  webview: tauri::Webview,
-) -> Result<(), String> {
-  use tauri::Emitter;
-
-  if webview.label() != "manager" {
-    return Err("仅账号管理页可以停止桌面控制".to_string());
-  }
-  desktop_tools::trigger_emergency_stop();
-  let _ = app.emit(
-    "desktop-control-progress",
-    desktop_tools::DesktopControlProgress {
-      active: false,
-      step: 0,
-      max_steps: 0,
-      action: "已手动停止".to_string(),
-      target_name: String::new(),
-    },
-  );
-  Ok(())
-}
-
-#[tauri::command]
-async fn resolve_desktop_approval(
-  app: AppHandle,
-  mgr: State<'_, Arc<SessionManager>>,
-  webview: tauri::Webview,
-  approval_id: String,
-  decision: String,
-) -> Result<ManagerSnapshot, String> {
-  if webview.label() != "manager" {
-    return Err("仅账号管理页可以处理桌面控制审批".to_string());
-  }
-  mgr
-    .resolve_desktop_approval_by_id(&app, &approval_id, &decision)
-    .await
 }
 
 #[tauri::command]
@@ -2964,7 +2903,6 @@ pub fn run() {
           toggle: toggle_item,
           quit: quit_item,
         });
-        SessionManager::register_desktop_stop_shortcut(app.handle());
 
         let main_window_builder = tauri::window::WindowBuilder::new(app, "main")
           .title(APP_TITLE)
@@ -3217,11 +3155,7 @@ pub fn run() {
       upsert_external_agent,
       delete_external_agent,
       fetch_openai_models,
-      check_desktop_control_permissions,
-      open_desktop_permission_settings,
       update_computer_use_settings,
-      stop_desktop_control,
-      resolve_desktop_approval,
       get_local_mcp_status,
       update_local_mcp_server,
       upsert_mcp_server,

@@ -1748,26 +1748,11 @@ impl SessionManager {
   }
 
   #[cfg(desktop)]
-  pub(crate) fn register_desktop_stop_shortcut(app: &AppHandle) {
-    use tauri::Emitter;
-    use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
-
-    let gs = app.global_shortcut();
-    let _ = gs.on_shortcut("CommandOrControl+Shift+Escape", |app_cb, _hotkey, event| {
-      if event.state == ShortcutState::Pressed {
-        crate::desktop_tools::trigger_emergency_stop();
-        let _ = app_cb.emit(
-          "desktop-control-progress",
-          crate::desktop_tools::DesktopControlProgress {
-            active: false,
-            step: 0,
-            max_steps: 0,
-            action: "已触发急停".to_string(),
-            target_name: String::new(),
-          },
-        );
-      }
-    });
+  pub(crate) fn register_desktop_stop_shortcut(_app: &AppHandle) {
+    // Family build: computer control is removed, so the emergency-stop
+    // shortcut is not registered. Kept as an empty hook because
+    // apply_global_shortcut_on re-registers shortcuts after
+    // unregister_all; the user's global shortcut itself is unaffected.
   }
 
   #[cfg(desktop)]

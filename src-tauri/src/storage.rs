@@ -1778,6 +1778,10 @@ fn migrate_from_value(root: impl std::borrow::Borrow<Value>) -> Result<(Accounts
     // autoApprove=true from an upstream install must not carry over;
     // approvals always require a human click.
     settings.auto_approve = false;
+    // Family build: computer control is removed. Stored
+    // computerUse.enabled / allowRemoteControl=true must not carry over.
+    settings.computer_use.enabled = false;
+    settings.computer_use.allow_remote_control = false;
     if let Some(isolate) = settings_obj
       .get("isolateSameProxyKeepAlive")
       .or_else(|| settings_obj.get("isolate_same_proxy_keep_alive"))
@@ -2078,6 +2082,10 @@ fn migrate_from_value(root: impl std::borrow::Borrow<Value>) -> Result<(Accounts
       .or_else(|| settings_obj.get("computer_use"))
     {
       if let Ok(mut parsed_cu) = serde_json::from_value::<ComputerUseSettings>(cu_val.clone()) {
+        // Family build: computer control is removed; never carry over
+        // an enabled / remote-control flag from a stored profile.
+        parsed_cu.enabled = false;
+        parsed_cu.allow_remote_control = false;
         parsed_cu.max_steps = parsed_cu.max_steps.clamp(0, 100);
         parsed_cu.app_blocklist = parsed_cu
           .app_blocklist
@@ -3393,12 +3401,15 @@ mod tests {
     let with_auto = serde_json::json!({
       "version": 1,
       "accounts": [],
-      "settings": { "minimizeToTray": false, "autoApprove": true }
+      "settings": { "minimizeToTray": false, "autoApprove": true, "computerUse": { "enabled": true, "allowRemoteControl": true } }
     });
     let (migrated_auto, _) = migrate_from_value(with_auto).expect("migrate settings with autoApprove");
     assert!(!migrated_auto.settings.minimize_to_tray);
     // Family build hard-disables auto-approve even when stored as true.
     assert!(!migrated_auto.settings.auto_approve);
+    // Family build hard-disables computer control even when stored as true.
+    assert!(!migrated_auto.settings.computer_use.enabled);
+    assert!(!migrated_auto.settings.computer_use.allow_remote_control);
   }
 
   #[test]

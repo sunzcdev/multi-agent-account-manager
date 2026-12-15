@@ -47,7 +47,6 @@ import type {
   ComputerUseApprovalMode,
   CueDirectChatRecord,
   CustomProviderRecord,
-  DesktopControlProgressPayload,
   DesktopPermissionStatus,
   DirectChatTopic,
   DirectUploadAttachment,
@@ -2719,7 +2718,6 @@ let downloadToastTimer: number | undefined;
 let lastDesktopNoticeText: string | null = null;
 let desktopNoticeTimer: number | undefined;
 let desktopNoticeHovering = false;
-let desktopControlProgress: DesktopControlProgressPayload | null = null;
 let draggingAccountUuid: string | null = null;
 let draggingAccountProviderId: ProviderId | null = null;
 
@@ -3443,10 +3441,9 @@ function renderDesktopLeftRail(state: ManagerSnapshot): string {
       </nav>
       ${pagerHtml}
       <div class="wx-rail-footer">
-        <button id="rail-brain-btn" class="wx-rail-util-btn ${modal.kind === "brain" ? "active" : ""}" title="${tHtml("内置大脑 · 接入第三方模型与控制电脑")}" type="button">
+        <button id="rail-brain-btn" class="wx-rail-util-btn ${modal.kind === "brain" ? "active" : ""}" title="${tHtml("内置大脑 · 接入第三方模型")}" type="button">
           <span class="wx-rail-icon">
             ${ICON_BRAIN}
-            ${state.settings.computerUse?.enabled ? `<span class="brain-rail-dot" aria-hidden="true"></span>` : ""}
           </span>
         </button>
         ${
@@ -7890,19 +7887,6 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
           </select>
         `
         : "";
-    const macPermsHtml =
-      isDesktop && state.platform === "macos"
-        ? `
-          <div class="cu-perms-row">
-            <span class="cu-perm-pill ${bModal.cuPerms?.screenRecording ? "ok" : "warn"}">${tHtml("屏幕录制")}: ${bModal.cuPerms ? (bModal.cuPerms.screenRecording ? tHtml("已授权") : tHtml("未授权")) : tHtml("检测中")}</span>
-            <span class="cu-perm-pill ${bModal.cuPerms?.accessibility ? "ok" : "warn"}">${tHtml("辅助功能")}: ${bModal.cuPerms ? (bModal.cuPerms.accessibility ? tHtml("已授权") : tHtml("未授权")) : tHtml("检测中")}</span>
-            <button id="cu-refresh-perms-btn" class="mini-btn" type="button">${tHtml("刷新权限")}</button>
-            ${!bModal.cuPerms?.screenRecording ? `<button id="cu-open-screen-perm-btn" class="mini-btn" type="button">${tHtml("授权录屏")}</button>` : ""}
-            ${!bModal.cuPerms?.accessibility ? `<button id="cu-open-ax-perm-btn" class="mini-btn" type="button">${tHtml("授权辅助功能")}</button>` : ""}
-          </div>
-        `
-        : "";
-
     const modelTabHtml = `
       ${
         !isDesktop
@@ -7940,40 +7924,7 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
     `;
 
     const computerTabHtml = `
-      <label class="modal-check-row">
-        <input id="cu-enabled-checkbox" class="setting-checkbox" type="checkbox" ${bModal.cuEnabledDraft ? "checked" : ""} ${saving ? "disabled" : ""} />
-        <span>${tHtml("允许叠号中的 AI 助手控制当前电脑（Muse / Hark / Cue / 内置大脑均可用，无需强制配置大脑）")}</span>
-      </label>
-      <label class="modal-check-row">
-        <input id="cu-remote-control-checkbox" class="setting-checkbox" type="checkbox" ${bModal.cuAllowRemoteControlDraft ? "checked" : ""} ${saving ? "disabled" : ""} />
-        <span>${tHtml("允许已同步设备远程控制本机（默认关闭，需登录自建实时同步，端到端加密）")}</span>
-      </label>
-      ${macPermsHtml}
-      <div class="cu-grid-row">
-        <div class="cu-field">
-          <label class="modal-desc" for="cu-approval-select">${tHtml("安全审批策略")}</label>
-          <select id="cu-approval-select" class="modal-input" ${saving ? "disabled" : ""}>
-            <option value="auto_gui_ask_shell" ${bModal.cuApprovalModeDraft === "auto_gui_ask_shell" ? "selected" : ""}>${tHtml("键鼠自动 · Shell/写文件审批（推荐）")}</option>
-            <option value="always_ask" ${bModal.cuApprovalModeDraft === "always_ask" ? "selected" : ""}>${tHtml("每步操作前都确认")}</option>
-            <option value="auto_all" ${bModal.cuApprovalModeDraft === "auto_all" ? "selected" : ""}>${tHtml("全部自动执行（仅黑名单拦截）")}</option>
-          </select>
-        </div>
-        <div class="cu-field cu-field-sm">
-          <label class="modal-desc" for="cu-max-steps-input">${tHtml("单次最大轮次（0 = 不限）")}</label>
-          <input id="cu-max-steps-input" class="modal-input" type="number" min="0" max="100" list="cu-max-steps-presets" value="${bModal.cuMaxStepsDraft}" ${saving ? "disabled" : ""} />
-          <datalist id="cu-max-steps-presets">
-            <option value="0"></option>
-            <option value="20"></option>
-            <option value="40"></option>
-            <option value="80"></option>
-          </datalist>
-        </div>
-      </div>
-      <div class="setting-field">
-        <label class="modal-desc" for="cu-blocklist-input">${tHtml("安全黑名单（禁止在这些前台应用内执行键鼠操作，每行一个）")}</label>
-        <textarea id="cu-blocklist-input" class="modal-input" rows="3" ${saving ? "disabled" : ""}>${escapeHtml(bModal.cuBlocklistDraft)}</textarea>
-      </div>
-      <div class="modal-hint">${tHtml("急停快捷键：Cmd/Ctrl+Shift+Esc（执行中可随时一键中止）")}</div>
+      <div class="modal-hint">${tHtml("家族版已摘除电脑操控：AI 助手不能控制当前电脑，也不能被已同步设备远程控制。")}</div>
     `;
 
     const localMcpSt = bModal.localMcpStatus;
@@ -10227,27 +10178,6 @@ function renderDownloadToast(): string {
   `;
 }
 
-function formatDesktopControlLabel(p: DesktopControlProgressPayload): string {
-  const name = p.targetName || t("助手");
-  const action = p.action || t("执行中");
-  return p.maxSteps > 0
-    ? t("正在控制电脑（{0} · 第 {1}/{2} 步）：{3}", name, p.step, p.maxSteps, action)
-    : t("正在控制电脑（{0} · 第 {1} 步）：{2}", name, p.step, action);
-}
-
-function renderDesktopControlFloatingBar(): string {
-  const p = desktopControlProgress;
-  if (!p || !p.active) return "";
-  const label = formatDesktopControlLabel(p);
-  return `
-    <div id="desktop-control-bar" class="desktop-control-bar" role="status" aria-live="polite">
-      <span class="desktop-control-dot" aria-hidden="true"></span>
-      <span class="desktop-control-text" title="${escapeHtml(label)}">${escapeHtml(label)}</span>
-      <button id="desktop-control-stop-btn" class="desktop-control-stop-btn" type="button">${tHtml("停止控制 (Cmd/Ctrl+Shift+Esc)")}</button>
-    </div>
-  `;
-}
-
 function usesNativeDirectStage(acc: AccountRecord | undefined): boolean {
   if (!acc) return false;
   if (acc.providerId === "cue" || acc.providerId === "xiaodou") return true;
@@ -11613,7 +11543,7 @@ async function openBrainModal(initialTab: "model" | "computer" | "mcp" = "model"
     providerPresetDraft: brain?.providerPreset ?? "",
     supportsVisionDraft: brain ? Boolean(brain.supportsVision) : true,
     fetchedModels: [],
-    cuEnabledDraft: Boolean(cu?.enabled),
+    cuEnabledDraft: false,
     cuApprovalModeDraft: cu?.approvalMode ?? "auto_gui_ask_shell",
     cuMaxStepsDraft: cu?.maxSteps ?? 0,
     cuBlocklistDraft: (cu?.appBlocklist ?? [
@@ -11623,7 +11553,7 @@ async function openBrainModal(initialTab: "model" | "computer" | "mcp" = "model"
       "Passwords",
       "System Settings",
     ]).join("\n"),
-    cuAllowRemoteControlDraft: Boolean(cu?.allowRemoteControl),
+    cuAllowRemoteControlDraft: false,
     localBrainIdDraft: brain?.id ?? defaultBrainId,
     cuPerms: null,
     localMcpEnabledDraft: Boolean(lm?.enabled),
@@ -11640,12 +11570,8 @@ async function openBrainModal(initialTab: "model" | "computer" | "mcp" = "model"
   await setModal(targetModal);
   if (!isMobilePlatform(snapshot?.platform)) {
     try {
-      const [perms, mcpSt] = await Promise.all([
-        invoke<DesktopPermissionStatus>("check_desktop_control_permissions"),
-        invoke<LocalMcpStatus>("get_local_mcp_status"),
-      ]);
+      const mcpSt = await invoke<LocalMcpStatus>("get_local_mcp_status");
       if (modal === targetModal) {
-        targetModal.cuPerms = perms;
         targetModal.localMcpStatus = mcpSt;
         targetModal.localMcpEnabledDraft = mcpSt.enabled;
         targetModal.localMcpPortDraft = mcpSt.port;
@@ -13088,7 +13014,6 @@ function render(): void {
           ${renderDesktopMiddleColumn(snapshot, provider)}
           ${renderDesktopStageArea(snapshot, provider, isGroupsView)}
         </div>
-        ${renderDesktopControlFloatingBar()}
         ${renderDesktopNoticeToast(snapshot)}
         ${renderDownloadToast()}
         ${renderModal(snapshot, provider)}
@@ -20317,7 +20242,7 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
           workdir: null,
           providerPreset: cur.providerPresetDraft || null,
           supportsVision: cur.supportsVisionDraft,
-          enableComputerUse: isDesktop ? cur.cuEnabledDraft : false,
+          enableComputerUse: false,
         });
         if (!saved) return;
       }
@@ -20328,12 +20253,12 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
           .filter(Boolean);
         snapshot = await invoke<ManagerSnapshot>("update_computer_use_settings", {
           settings: {
-            enabled: cur.cuEnabledDraft,
+            enabled: false,
             approvalMode: cur.cuApprovalModeDraft,
             maxSteps: cur.cuMaxStepsDraft,
             appBlocklist: blocklist,
             appAllowlist: snapshot?.settings.computerUse?.appAllowlist ?? [],
-            allowRemoteControl: cur.cuAllowRemoteControlDraft,
+            allowRemoteControl: false,
             localBrainAgentId: hasModelInput ? targetBrainId : (cur.localBrainIdDraft || null),
           },
         });
@@ -20341,12 +20266,12 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
         const prevCu = snapshot?.settings.computerUse;
         snapshot = await invoke<ManagerSnapshot>("update_computer_use_settings", {
           settings: {
-            enabled: prevCu?.enabled ?? false,
+            enabled: false,
             approvalMode: prevCu?.approvalMode ?? "auto_gui_ask_shell",
             maxSteps: prevCu?.maxSteps ?? 0,
             appBlocklist: prevCu?.appBlocklist ?? [],
             appAllowlist: prevCu?.appAllowlist ?? [],
-            allowRemoteControl: prevCu?.allowRemoteControl ?? false,
+            allowRemoteControl: false,
             localBrainAgentId: hasModelInput ? targetBrainId : (cur.localBrainIdDraft || null),
           },
         });
@@ -20426,66 +20351,6 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
   document.querySelector<HTMLInputElement>("#ext-agent-cu-checkbox")?.addEventListener("change", (ev) => {
     if (modal.kind !== "external-agents") return;
     modal.enableComputerUseDraft = (ev.currentTarget as HTMLInputElement).checked;
-  });
-
-  document.querySelector<HTMLInputElement>("#cu-enabled-checkbox")?.addEventListener("change", (ev) => {
-    if (modal.kind !== "brain") return;
-    modal.cuEnabledDraft = (ev.currentTarget as HTMLInputElement).checked;
-  });
-
-  document.querySelector<HTMLInputElement>("#cu-remote-control-checkbox")?.addEventListener("change", (ev) => {
-    if (modal.kind !== "brain") return;
-    modal.cuAllowRemoteControlDraft = (ev.currentTarget as HTMLInputElement).checked;
-  });
-
-  document.querySelector<HTMLSelectElement>("#cu-approval-select")?.addEventListener("change", (ev) => {
-    if (modal.kind !== "brain") return;
-    modal.cuApprovalModeDraft = (ev.currentTarget as HTMLSelectElement).value as ComputerUseApprovalMode;
-  });
-
-  document.querySelector<HTMLInputElement>("#cu-max-steps-input")?.addEventListener("input", (ev) => {
-    if (modal.kind !== "brain") return;
-    const raw = (ev.currentTarget as HTMLInputElement).value.trim();
-    if (!raw) {
-      modal.cuMaxStepsDraft = 0;
-      return;
-    }
-    const val = Number(raw);
-    if (Number.isFinite(val)) modal.cuMaxStepsDraft = Math.max(0, Math.min(100, Math.round(val)));
-  });
-
-  document.querySelector<HTMLTextAreaElement>("#cu-blocklist-input")?.addEventListener("input", (ev) => {
-    if (modal.kind !== "brain") return;
-    modal.cuBlocklistDraft = (ev.currentTarget as HTMLTextAreaElement).value;
-  });
-
-  document.querySelector("#cu-refresh-perms-btn")?.addEventListener("click", async () => {
-    const cur = modal;
-    if (cur.kind !== "brain") return;
-    try {
-      const perms = await invoke<DesktopPermissionStatus>("check_desktop_control_permissions");
-      if (modal === cur) {
-        cur.cuPerms = perms;
-        rerenderPreservingScroll();
-      }
-    } catch (err) {
-      if (modal === cur) {
-        cur.error = String(err);
-        rerenderPreservingScroll();
-      }
-    }
-  });
-
-  document.querySelector("#cu-open-screen-perm-btn")?.addEventListener("click", () => {
-    void invoke("open_desktop_permission_settings", { kind: "screen_recording" }).catch(() => {});
-  });
-
-  document.querySelector("#cu-open-ax-perm-btn")?.addEventListener("click", () => {
-    void invoke("open_desktop_permission_settings", { kind: "accessibility" }).catch(() => {});
-  });
-
-  document.querySelector("#desktop-control-stop-btn")?.addEventListener("click", () => {
-    void invoke("stop_desktop_control").catch(() => {});
   });
 
   document.querySelector<HTMLInputElement>("#mcp-local-enabled")?.addEventListener("change", (ev) => {
@@ -22174,26 +22039,6 @@ async function bootstrap(): Promise<void> {
     }
     if (p.playSound) {
       playReplyNotificationSound(p.kind === "test");
-    }
-  });
-
-  await listen<DesktopControlProgressPayload>("desktop-control-progress", (event) => {
-    const evt = event.payload;
-    desktopControlProgress = evt.active ? evt : null;
-    const existing = document.querySelector<HTMLElement>("#desktop-control-bar");
-    if (evt.active) {
-      if (existing) {
-        const textEl = existing.querySelector<HTMLElement>(".desktop-control-text");
-        if (textEl) {
-          const label = formatDesktopControlLabel(evt);
-          textEl.textContent = label;
-          textEl.title = label;
-        }
-      } else {
-        rerenderPreservingScroll();
-      }
-    } else if (existing) {
-      existing.remove();
     }
   });
 

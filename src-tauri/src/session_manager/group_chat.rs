@@ -917,6 +917,10 @@ impl SessionManager {
     app: &AppHandle,
     mut next: crate::storage::ComputerUseSettings,
   ) -> Result<ManagerSnapshot, String> {
+    // Family build: computer control is removed. Ignore any incoming
+    // enabled / allow_remote_control=true and always persist false.
+    next.enabled = false;
+    next.allow_remote_control = false;
     next.max_steps = next.max_steps.clamp(0, 100);
     next.app_blocklist = next
       .app_blocklist

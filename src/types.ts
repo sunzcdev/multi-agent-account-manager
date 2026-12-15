@@ -191,6 +191,9 @@ export interface RelayProxyConfig {
 
 export type ComputerUseApprovalMode = "always_ask" | "auto_gui_ask_shell" | "auto_all";
 
+// Family build: computer control is removed. These types are kept only
+// for snapshot/settings compatibility (enabled/allowRemoteControl are
+// always false; localBrainAgentId is still used to pick the local brain).
 export interface ComputerUseSettings {
   enabled: boolean;
   approvalMode: ComputerUseApprovalMode;
