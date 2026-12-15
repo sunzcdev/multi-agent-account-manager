@@ -30,3 +30,6 @@ sync-server/data
 src-tauri/src/extensions_local/
 src-tauri/capabilities/extensions-local.json
 src/extensions/local/
+
+# Local codegraph index (machine-local, never commit)
+.codegraph/

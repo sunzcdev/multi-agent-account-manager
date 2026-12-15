@@ -967,7 +967,8 @@ impl SessionManager {
     }
     crate::providers::sync_custom_providers(&loaded.store.custom_providers);
     let initial_minimize = loaded.store.settings.minimize_to_tray;
-    let initial_auto_approve = loaded.store.settings.auto_approve;
+    // Family build: auto-approve hard-disabled regardless of stored settings.
+    let initial_auto_approve = false;
     let initial_ui_zoom = normalize_ui_zoom_percent(loaded.store.settings.ui_zoom_percent);
     let initial_provider = loaded
       .store

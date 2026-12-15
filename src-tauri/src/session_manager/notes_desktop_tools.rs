@@ -2578,7 +2578,9 @@ impl SessionManager {
       (false, None)
     };
 
-    let next_auto_approve = auto_approve.unwrap_or_else(|| self.auto_approve.load(Ordering::SeqCst));
+    // Family build: auto-approve hard-disabled; ignore any requested value.
+    let _ = auto_approve;
+    let next_auto_approve = false;
 
     let (snap, warm_labels, should_trigger_prewarm) = {
       let mut locked = self.inner.lock().await;

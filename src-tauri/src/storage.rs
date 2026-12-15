@@ -1774,13 +1774,10 @@ fn migrate_from_value(root: impl std::borrow::Borrow<Value>) -> Result<(Accounts
     {
       settings.global_shortcut = shortcut.trim().to_string();
     }
-    if let Some(auto_approve) = settings_obj
-      .get("autoApprove")
-      .or_else(|| settings_obj.get("auto_approve"))
-      .and_then(|v| v.as_bool())
-    {
-      settings.auto_approve = auto_approve;
-    }
+    // Family build: auto-approve is hard-disabled. A stored
+    // autoApprove=true from an upstream install must not carry over;
+    // approvals always require a human click.
+    settings.auto_approve = false;
     if let Some(isolate) = settings_obj
       .get("isolateSameProxyKeepAlive")
       .or_else(|| settings_obj.get("isolate_same_proxy_keep_alive"))
@@ -3400,7 +3397,8 @@ mod tests {
     });
     let (migrated_auto, _) = migrate_from_value(with_auto).expect("migrate settings with autoApprove");
     assert!(!migrated_auto.settings.minimize_to_tray);
-    assert!(migrated_auto.settings.auto_approve);
+    // Family build hard-disables auto-approve even when stored as true.
+    assert!(!migrated_auto.settings.auto_approve);
   }
 
   #[test]
