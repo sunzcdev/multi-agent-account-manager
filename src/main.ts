@@ -8145,7 +8145,6 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
               const isRemote = isRemoteHostedAgent(state, ext);
               const badges = [
                 ext.supportsVision ? `<span class="ext-cap-badge">${tHtml("视觉")}</span>` : "",
-                ext.enableComputerUse ? `<span class="ext-cap-badge cu">${tHtml("控电脑")}</span>` : "",
                 renderExternalAgentLocationBadges(state, ext),
               ]
                 .filter(Boolean)
@@ -8169,7 +8168,6 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
             })
             .join("");
 
-    const isDesktop = !isMobilePlatform(state.platform);
     const fetchingModels = Boolean(eModal.fetchingModels);
     const modelOptionsHtml =
       eModal.fetchedModels.length > 0
@@ -8201,12 +8199,6 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
               <input id="ext-agent-vision-checkbox" class="setting-checkbox" type="checkbox" ${eModal.supportsVisionDraft ? "checked" : ""} ${saving ? "disabled" : ""} />
               <span>${tHtml("支持视觉识图 (Vision)")}</span>
             </label>
-            ${isDesktop ? `
-              <label class="modal-check-row ext-cap-check">
-                <input id="ext-agent-cu-checkbox" class="setting-checkbox" type="checkbox" ${eModal.enableComputerUseDraft ? "checked" : ""} ${saving ? "disabled" : ""} />
-                <span>${tHtml("启用控制电脑 (Computer Use)")}</span>
-              </label>
-            ` : ""}
           </div>
         `
         : `
@@ -11595,7 +11587,7 @@ async function openExternalAgentsModal(editAgent?: ExternalAgentRecord): Promise
     workdirDraft: editAgent?.workdir ?? "",
     providerPresetDraft: editAgent?.providerPreset ?? "",
     supportsVisionDraft: Boolean(editAgent?.supportsVision),
-    enableComputerUseDraft: Boolean(editAgent?.enableComputerUse),
+    enableComputerUseDraft: false,
     fetchedModels: [],
   };
   await setModal(targetModal);
@@ -20348,11 +20340,6 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
     modal.supportsVisionDraft = (ev.currentTarget as HTMLInputElement).checked;
   });
 
-  document.querySelector<HTMLInputElement>("#ext-agent-cu-checkbox")?.addEventListener("change", (ev) => {
-    if (modal.kind !== "external-agents") return;
-    modal.enableComputerUseDraft = (ev.currentTarget as HTMLInputElement).checked;
-  });
-
   document.querySelector<HTMLInputElement>("#mcp-local-enabled")?.addEventListener("change", (ev) => {
     if (modal.kind !== "brain") return;
     modal.localMcpEnabledDraft = (ev.currentTarget as HTMLInputElement).checked;
@@ -20590,7 +20577,7 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
       modal.workdirDraft = ext.workdir ?? "";
       modal.providerPresetDraft = ext.providerPreset ?? "";
       modal.supportsVisionDraft = Boolean(ext.supportsVision);
-      modal.enableComputerUseDraft = Boolean(ext.enableComputerUse);
+      modal.enableComputerUseDraft = false;
       modal.fetchedModels = [];
       modal.error = undefined;
       render();
@@ -20689,7 +20676,7 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
         workdir: currentModal.workdirDraft.trim() || null,
         providerPreset: currentModal.providerPresetDraft || null,
         supportsVision: currentModal.supportsVisionDraft,
-        enableComputerUse: currentModal.enableComputerUseDraft,
+        enableComputerUse: false,
       });
       if (saved && modal === currentModal) {
         currentModal.editingId = null;
