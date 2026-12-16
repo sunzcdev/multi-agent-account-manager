@@ -2184,7 +2184,11 @@ impl SessionManager {
     {
       let _ = (parsed_uuid, profile_dir);
       let caps = crate::platform::mobile::check_capabilities(app).await?;
-      if !caps.multi_profile_supported {
+      #[cfg(target_os = "android")]
+      let fallback = caps.fallback_single_profile;
+      #[cfg(not(target_os = "android"))]
+      let fallback = false;
+      if !caps.multi_profile_supported && !fallback {
         return Err("当前设备系统 WebView 不支持独立会话隔离".to_string());
       }
       let resolved_mobile_proxy = proxy_url

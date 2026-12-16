@@ -19,7 +19,6 @@ import androidx.browser.customtabs.CustomTabsClient
 import androidx.browser.customtabs.CustomTabsIntent
 import androidx.core.content.FileProvider
 import androidx.webkit.ProfileStore
-import androidx.webkit.WebViewFeature
 import app.tauri.annotation.Command
 import app.tauri.annotation.InvokeArg
 import app.tauri.annotation.TauriPlugin
@@ -262,15 +261,22 @@ class AccountSessionPlugin(private val activity: Activity) : Plugin(activity) {
     fun checkCapabilities(invoke: Invoke) {
         activity.runOnUiThread {
             try {
-                val supported = WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)
+                val supported = FallbackProfileStore.multiProfileSupported()
                 val profiles = JSArray()
                 if (supported) {
                     for (name in ProfileStore.getInstance().allProfileNames) {
                         profiles.put(name)
                     }
+                } else {
+                    // Single-profile fallback: saved snapshots + current owner
+                    // count as existing profiles for cold-start purposes.
+                    for (name in FallbackProfileStore.profileNames(activity)) {
+                        profiles.put(name)
+                    }
                 }
                 val ret = JSObject().apply {
                     put("multiProfileSupported", supported)
+                    put("fallbackSingleProfile", !supported)
                     put("profileNames", profiles)
                 }
                 invoke.resolve(ret)
@@ -286,13 +292,13 @@ class AccountSessionPlugin(private val activity: Activity) : Plugin(activity) {
             val args = invoke.parseArgs(OpenSessionArgs::class.java)
             activity.runOnUiThread {
                 try {
-                    if (!WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) {
-                        invoke.reject(AccountSessionLanguage.text("系统 WebView 不支持 MULTI_PROFILE", "System WebView does not support MULTI_PROFILE"))
-                        return@runOnUiThread
-                    }
                     if (args.isColdStart) {
-                        val allNames = ProfileStore.getInstance().allProfileNames
-                        if (!allNames.contains(args.uuid)) {
+                        val exists = if (FallbackProfileStore.multiProfileSupported()) {
+                            ProfileStore.getInstance().allProfileNames.contains(args.uuid)
+                        } else {
+                            FallbackProfileStore.hasProfile(activity, args.uuid)
+                        }
+                        if (!exists) {
                             invoke.reject(AccountSessionLanguage.text("已提交账号的 Profile 不存在", "Account profile does not exist"))
                             return@runOnUiThread
                         }
@@ -375,15 +381,17 @@ class AccountSessionPlugin(private val activity: Activity) : Plugin(activity) {
         val args = invoke.parseArgs(DeleteProfileArgs::class.java)
         activity.runOnUiThread {
             try {
-                if (!WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) {
-                    invoke.resolve(JSObject())
-                    return@runOnUiThread
-                }
                 if (AccountSessionCoordinator.isUuidActive(args.uuid)) {
                     invoke.reject(AccountSessionLanguage.text("目标 Profile 视图尚未销毁", "Target profile view is still active"))
                     return@runOnUiThread
                 }
                 RecentAccountPages.discardProfile(args.uuid)
+                if (FallbackProfileStore.isFallback()) {
+                    FallbackProfileStore.deleteProfile(activity, args.uuid) {
+                        invoke.resolve(JSObject())
+                    }
+                    return@runOnUiThread
+                }
                 val store = ProfileStore.getInstance()
                 if (store.allProfileNames.contains(args.uuid)) {
                     val deleted = store.deleteProfile(args.uuid)
@@ -406,11 +414,9 @@ class AccountSessionPlugin(private val activity: Activity) : Plugin(activity) {
             try {
                 val cookies = if (!args.text.isNullOrEmpty()) {
                     args.text!!
+                } else if (FallbackProfileStore.isFallback()) {
+                    FallbackProfileStore.cookieHeaderFor(activity, args.uuid, args.url)
                 } else {
-                    if (!WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) {
-                        invoke.reject(AccountSessionLanguage.text("系统 WebView 不支持 MULTI_PROFILE", "System WebView does not support MULTI_PROFILE"))
-                        return@runOnUiThread
-                    }
                     ProfileStore.getInstance().getProfile(args.uuid)
                         ?.cookieManager?.getCookie(args.url)
                 }
@@ -442,8 +448,83 @@ class AccountSessionPlugin(private val activity: Activity) : Plugin(activity) {
         val args = invoke.parseArgs(ImportProfileCookiesArgs::class.java)
         activity.runOnUiThread {
             try {
-                if (!WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) {
-                    invoke.reject(AccountSessionLanguage.text("系统 WebView 不支持 MULTI_PROFILE", "System WebView does not support MULTI_PROFILE"))
+                if (FallbackProfileStore.isFallback()) {
+                    val specs = ArrayList<FallbackProfileStore.CookieSpec>()
+                    if (args.cookieSpecs.isNotEmpty()) {
+                        for (spec in args.cookieSpecs) {
+                            val name = spec.name.trim()
+                            if (name.isEmpty()) continue
+                            specs.add(
+                                FallbackProfileStore.CookieSpec(
+                                    name = name,
+                                    value = spec.value,
+                                    domain = spec.domain.trim().lowercase(),
+                                    path = spec.path.ifBlank { "/" },
+                                    secure = spec.secure,
+                                    httpOnly = spec.httpOnly,
+                                    sameSite = spec.sameSite,
+                                    maxAgeSecs = spec.maxAgeSecs ?: 604800L,
+                                ),
+                            )
+                        }
+                    } else {
+                        for (header in args.cookies) {
+                            if (header.isBlank()) continue
+                            val parts = header.split(';')
+                            val first = parts.firstOrNull()?.trim().orEmpty()
+                            val eq = first.indexOf('=')
+                            if (eq <= 0) continue
+                            var domain = ""
+                            var path = "/"
+                            var secure = true
+                            var httpOnly = false
+                            var sameSite: String? = null
+                            for (i in 1 until parts.size) {
+                                val kv = parts[i].trim()
+                                when {
+                                    kv.startsWith("domain=", ignoreCase = true) ->
+                                        domain = kv.substring(7).trim().lowercase()
+                                    kv.startsWith("path=", ignoreCase = true) ->
+                                        path = kv.substring(5).trim().ifBlank { "/" }
+                                    kv.equals("secure", ignoreCase = true) -> secure = true
+                                    kv.equals("httponly", ignoreCase = true) -> httpOnly = true
+                                    kv.startsWith("samesite=", ignoreCase = true) ->
+                                        sameSite = kv.substring(9).trim()
+                                }
+                            }
+                            if (domain.isEmpty()) {
+                                val host = runCatching {
+                                    Uri.parse(resolveCookieTargetUrl(header, args.url)).host?.lowercase()
+                                }.getOrNull().orEmpty()
+                                if (host.isEmpty()) continue
+                                domain = if (first.substring(0, eq).trim().startsWith("__Host-")) host else ".$host"
+                            }
+                            specs.add(
+                                FallbackProfileStore.CookieSpec(
+                                    name = first.substring(0, eq).trim(),
+                                    value = first.substring(eq + 1).trim(),
+                                    domain = domain,
+                                    path = path,
+                                    secure = secure,
+                                    httpOnly = httpOnly,
+                                    sameSite = sameSite,
+                                    maxAgeSecs = 604800L,
+                                ),
+                            )
+                        }
+                    }
+                    if (specs.isEmpty()) {
+                        invoke.reject(AccountSessionLanguage.text("未生成可写入 Android 容器的 Cookie，请检查格式", "No valid cookies found for Android profile. Check format."))
+                        return@runOnUiThread
+                    }
+                    RecentAccountPages.discardProfile(args.uuid)
+                    FallbackProfileStore.importCookies(activity, args.uuid, specs) { ok ->
+                        if (ok) {
+                            invoke.resolve(JSObject())
+                        } else {
+                            invoke.reject(AccountSessionLanguage.text("导入 Cookie 失败，请检查格式后重试", "Failed to import cookies. Check format and retry."))
+                        }
+                    }
                     return@runOnUiThread
                 }
                 val cookieManager = ProfileStore.getInstance().getOrCreateProfile(args.uuid).cookieManager
@@ -525,8 +606,28 @@ class AccountSessionPlugin(private val activity: Activity) : Plugin(activity) {
         val args = invoke.parseArgs(ExportProfileCookiesArgs::class.java)
         activity.runOnUiThread {
             try {
-                if (!WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) {
-                    invoke.reject(AccountSessionLanguage.text("系统 WebView 不支持 MULTI_PROFILE", "System WebView does not support MULTI_PROFILE"))
+                if (FallbackProfileStore.isFallback()) {
+                    val arr = JSArray()
+                    for (cookie in FallbackProfileStore.exportCookies(
+                        activity,
+                        args.uuid,
+                        args.allowedHosts.toList(),
+                        args.urls.toList(),
+                    )) {
+                        arr.put(
+                            JSObject().apply {
+                                put("name", cookie.name)
+                                put("value", cookie.value)
+                                put("domain", cookie.domain)
+                                put("path", cookie.path)
+                                put("secure", cookie.secure)
+                                put("httpOnly", cookie.httpOnly)
+                                cookie.sameSite?.let { put("sameSite", it) }
+                                put("maxAgeSecs", cookie.maxAgeSecs ?: 604800L)
+                            },
+                        )
+                    }
+                    invoke.resolve(JSObject().apply { put("cookies", arr) })
                     return@runOnUiThread
                 }
                 val cookieManager = ProfileStore.getInstance().getProfile(args.uuid)?.cookieManager

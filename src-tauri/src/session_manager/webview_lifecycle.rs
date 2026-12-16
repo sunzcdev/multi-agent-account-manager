@@ -2843,13 +2843,28 @@ impl SessionManager {
     };
 
     if !caps.multi_profile_supported {
-      let mut locked = self.inner.lock().await;
-      #[cfg(target_os = "ios")]
-      let msg = "当前系统 WKWebView 不支持独立会话隔离（需 iOS 16+）";
-      #[cfg(not(target_os = "ios"))]
-      let msg = "当前设备系统 WebView 不支持 MULTI_PROFILE 多资料隔离，请先更新 Android System WebView 后重试";
-      locked.notice = Some(msg.to_string());
-      return Ok(Self::snapshot_from_locked(&locked));
+      #[cfg(target_os = "android")]
+      let fallback = caps.fallback_single_profile;
+      #[cfg(not(target_os = "android"))]
+      let fallback = false;
+      if fallback {
+        // Explicit degradation, never silent: single shared profile with
+        // serial cookie-snapshot isolation; switching accounts clears
+        // local storage and may require signing in again.
+        let mut locked = self.inner.lock().await;
+        locked.notice = Some(
+          "单资料降级模式：系统 WebView 不支持多资料隔离，切号时清本地存储、登录态靠快照恢复，可能需重新登录"
+            .to_string(),
+        );
+      } else {
+        let mut locked = self.inner.lock().await;
+        #[cfg(target_os = "ios")]
+        let msg = "当前系统 WKWebView 不支持独立会话隔离（需 iOS 16+）";
+        #[cfg(not(target_os = "ios"))]
+        let msg = "当前设备系统 WebView 不支持 MULTI_PROFILE 多资料隔离，请先更新 Android System WebView 后重试";
+        locked.notice = Some(msg.to_string());
+        return Ok(Self::snapshot_from_locked(&locked));
+      }
     }
 
     if is_cold_start && !caps.profile_names.iter().any(|n| n == &account.uuid) {

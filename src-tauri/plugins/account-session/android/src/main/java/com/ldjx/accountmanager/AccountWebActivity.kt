@@ -35,6 +35,7 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
+import android.webkit.CookieManager
 import android.webkit.WebViewClient
 import android.widget.Button
 import android.widget.FrameLayout
@@ -75,6 +76,7 @@ import java.util.concurrent.atomic.AtomicLong
 class AccountWebActivity : AppCompatActivity() {
 
     private lateinit var headerTitleView: TextView
+    private lateinit var fallbackBannerView: TextView
     private lateinit var backBtn: Button
     private lateinit var refreshBtn: Button
     private lateinit var closePopupBtn: Button
@@ -1177,6 +1179,9 @@ class AccountWebActivity : AppCompatActivity() {
     }
 
     override fun onPause() {
+        if (FallbackProfileStore.isFallback()) {
+            FallbackProfileStore.snapshotCurrentOwner(this)
+        }
         stopIdentityProbeLoop()
         mainWebView?.onPause()
         popupWebView?.onPause()
@@ -1304,7 +1309,19 @@ class AccountWebActivity : AppCompatActivity() {
 
         contentFrame.addView(loadingView)
         contentFrame.addView(mainWebContainer)
+        fallbackBannerView = TextView(this).apply {
+            visibility = View.GONE
+            setBackgroundColor(Color.parseColor("#FFF3CD"))
+            setTextColor(Color.parseColor("#664D03"))
+            textSize = 12f
+            setPadding(dp(12), dp(6), dp(12), dp(6))
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+            )
+        }
         column.addView(topBar)
+        column.addView(fallbackBannerView)
         column.addView(contentFrame)
 
         popupOverlayRoot = LinearLayout(this).apply {
@@ -1492,27 +1509,61 @@ class AccountWebActivity : AppCompatActivity() {
         headerTitleView.text = AccountSessionLanguage.text("正在核验会话…", "Verifying session…")
         loadingView.visibility = View.VISIBLE
 
-        if (!WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) {
-            AccountSessionCoordinator.emitSessionFailed(
-                spec.switchSeq,
-                spec.viewInstanceId,
-                AccountSessionLanguage.text(
-                    "设备系统 WebView 不支持 MULTI_PROFILE",
-                    "System WebView does not support MULTI_PROFILE",
-                ),
+        if (FallbackProfileStore.isFallback()) {
+            // Explicit degradation, never silent: persistent banner for the
+            // whole session plus serial cookie-snapshot isolation.
+            fallbackBannerView.text = AccountSessionLanguage.text(
+                "单资料降级模式：系统 WebView 不支持多资料隔离，切号时清本地存储、登录态靠快照恢复，可能需重新登录",
+                "Single-profile fallback: system WebView lacks multi-profile; switching accounts clears local storage and restores login from snapshot",
             )
-            closingFromManager = true
-            finish()
+            fallbackBannerView.visibility = View.VISIBLE
+            FallbackProfileStore.prepareForAccount(
+                context = this,
+                uuid = spec.uuid,
+                providerId = spec.providerId,
+                allowedHosts = spec.allowedHosts,
+                onReady = {
+                    if (!isFinishing && !isDestroyed && currentSpec === spec) {
+                        continueBindSessionSpec(spec)
+                    }
+                },
+                onError = { reason ->
+                    AccountSessionCoordinator.emitSessionFailed(
+                        spec.switchSeq,
+                        spec.viewInstanceId,
+                        reason,
+                    )
+                    closingFromManager = true
+                    finish()
+                },
+            )
             return
         }
+        fallbackBannerView.visibility = View.GONE
+        continueBindSessionSpec(spec)
+    }
 
-        val cached = RecentAccountPages.take(this, spec)
+    private fun continueBindSessionSpec(spec: AndroidAccountSessionSpec) {
+        val fallback = FallbackProfileStore.isFallback()
+        val cached = if (fallback) null else RecentAccountPages.take(this, spec)
         var wv: WebView? = cached
         try {
             val created = wv ?: WebView(MutableContextWrapper(applicationContext))
             wv = created
-            if (cached == null) WebViewCompat.setProfile(created, spec.uuid)
-            val actualProfile = WebViewCompat.getProfile(created).name
+            if (fallback) {
+                // Shared profile: drop any cached pages/history from the
+                // previous account before loading this one.
+                created.clearCache(true)
+                created.clearHistory()
+                created.clearFormData()
+            } else if (cached == null) {
+                WebViewCompat.setProfile(created, spec.uuid)
+            }
+            val actualProfile = if (fallback) {
+                if (FallbackProfileStore.ownerUuid(this) == spec.uuid) spec.uuid else ""
+            } else {
+                WebViewCompat.getProfile(created).name
+            }
             if (actualProfile != spec.uuid) {
                 created.destroy()
                 AccountSessionCoordinator.emitSessionFailed(
@@ -1584,10 +1635,14 @@ class AccountWebActivity : AppCompatActivity() {
 
                 override fun onPageCommitVisible(view: WebView, url: String) {
                     if (!ownsMainView(view, spec)) return
-                    val boundName = try {
-                        WebViewCompat.getProfile(view).name
-                    } catch (ignored: Throwable) {
-                        ""
+                    val boundName = if (FallbackProfileStore.isFallback()) {
+                        if (FallbackProfileStore.ownerUuid(this@AccountWebActivity) == spec.uuid) spec.uuid else ""
+                    } else {
+                        try {
+                            WebViewCompat.getProfile(view).name
+                        } catch (ignored: Throwable) {
+                            ""
+                        }
                     }
                     val uri = Uri.parse(url)
                     if (boundName != spec.uuid ||
@@ -1838,10 +1893,17 @@ class AccountWebActivity : AppCompatActivity() {
     ): Boolean {
         val popup = WebView(this)
         try {
-            WebViewCompat.setProfile(popup, spec.uuid)
-            if (WebViewCompat.getProfile(popup).name != spec.uuid) {
-                popup.destroy()
-                return false
+            if (FallbackProfileStore.isFallback()) {
+                if (FallbackProfileStore.ownerUuid(this) != spec.uuid) {
+                    popup.destroy()
+                    return false
+                }
+            } else {
+                WebViewCompat.setProfile(popup, spec.uuid)
+                if (WebViewCompat.getProfile(popup).name != spec.uuid) {
+                    popup.destroy()
+                    return false
+                }
             }
         } catch (ignored: Throwable) {
             popup.destroy()
@@ -1896,10 +1958,14 @@ class AccountWebActivity : AppCompatActivity() {
                 if (url == "about:blank") {
                     return
                 }
-                val boundName = try {
-                    WebViewCompat.getProfile(view).name
-                } catch (ignored: Throwable) {
-                    ""
+                val boundName = if (FallbackProfileStore.isFallback()) {
+                    if (FallbackProfileStore.ownerUuid(this@AccountWebActivity) == spec.uuid) spec.uuid else ""
+                } else {
+                    try {
+                        WebViewCompat.getProfile(view).name
+                    } catch (ignored: Throwable) {
+                        ""
+                    }
                 }
                 val uri = Uri.parse(url)
                 if (boundName != spec.uuid ||
@@ -2146,6 +2212,11 @@ class AccountWebActivity : AppCompatActivity() {
 
     private fun releaseSessionViews(keepPage: Boolean = false) {
         val spec = currentSpec
+        if (spec != null && FallbackProfileStore.isFallback() &&
+            FallbackProfileStore.ownerUuid(this) == spec.uuid
+        ) {
+            FallbackProfileStore.snapshotCurrentOwner(this)
+        }
         val view = mainWebView
         val retain = keepPage && spec?.proxyUrl.isNullOrBlank() && mainInputEnabled &&
             popupWebView == null && committedAuthority != null &&
@@ -2187,7 +2258,11 @@ class AccountWebActivity : AppCompatActivity() {
         isPopup: Boolean,
     ) {
         runCatching {
-            val cm = WebViewCompat.getProfile(wv).cookieManager
+            val cm = if (FallbackProfileStore.isFallback()) {
+                CookieManager.getInstance()
+            } else {
+                WebViewCompat.getProfile(wv).cookieManager
+            }
             cm.setAcceptCookie(true)
             cm.setAcceptThirdPartyCookies(wv, true)
         }
@@ -2392,7 +2467,11 @@ class AccountWebActivity : AppCompatActivity() {
                     ?: runCatching { URLUtil.guessFileName(url, contentDisposition, mimeType) }.getOrNull()
                 val initialName = sanitizeDownloadFilename(guessed, mimeType)
                 val profileCookies = runCatching {
-                    WebViewCompat.getProfile(view).cookieManager
+                    if (FallbackProfileStore.isFallback()) {
+                        CookieManager.getInstance()
+                    } else {
+                        WebViewCompat.getProfile(view).cookieManager
+                    }
                 }.getOrNull()
                 val refererUrl = view.url?.takeIf { it.startsWith("https://") || it.startsWith("http://") }
                     ?: mainWebView?.url

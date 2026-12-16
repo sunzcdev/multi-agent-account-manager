@@ -39,6 +39,10 @@ pub struct OpenMobileAccountPayload {
 #[serde(rename_all = "camelCase")]
 pub struct MobileCapabilitiesResponse {
   pub multi_profile_supported: bool,
+  /// Android only: system WebView lacks MULTI_PROFILE but the single-profile
+  /// serial fallback (cookie snapshot swap, explicit degradation) is active.
+  #[serde(default)]
+  pub fallback_single_profile: bool,
   pub profile_names: Vec<String>,
 }
 
