@@ -5,7 +5,8 @@
     "JAVA_HOME": "/home/codespace/.local/jdk17",
     "ANDROID_HOME": "/home/codespace/Android/Sdk",
     "ANDROID_SDK_ROOT": "/home/codespace/Android/Sdk",
-    "NDK_HOME": "/home/codespace/Android/Sdk/ndk/27.2.12479018"
+    "NDK_HOME": "/home/codespace/Android/Sdk/ndk/current",
+    "ANDROID_NDK_HOME": "/home/codespace/Android/Sdk/ndk/current"
   },
   "postCreateCommand": "bash .devcontainer/setup.sh"
 }
