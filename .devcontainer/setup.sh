@@ -74,11 +74,12 @@ echo "=== setup.sh done in $(( $(date +%s) - START ))s ==="
 # register Temurin17 in sdkman and make it default so plain `java` is 17.
 if [ -d /usr/local/sdkman ]; then
   export SDKMAN_DIR=/usr/local/sdkman
-  set +u; source "$SDKMAN_DIR/bin/sdkman-init.sh"; set -u
+  set +u; source "$SDKMAN_DIR/bin/sdkman-init.sh"
   if [ ! -e "$SDKMAN_DIR/candidates/java/17-tem-local" ]; then
-    sdk install java 17-tem-local "$JAVA_HOME"
+    sdk install java 17-tem-local "$HOME/.local/jdk17"
   fi
   sdk default java 17-tem-local
+  set -u
 fi
 
 
