@@ -16,7 +16,7 @@ SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
 if [ ! -x "$SDKMANAGER" ]; then mkdir -p "$ANDROID_HOME/cmdline-tools" /tmp/cmdtools; curl -fsSL -o /tmp/cmdtools.zip "https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip"; unzip -q -o /tmp/cmdtools.zip -d /tmp/cmdtools; rm -rf "$ANDROID_HOME/cmdline-tools/latest"; mv /tmp/cmdtools/cmdline-tools "$ANDROID_HOME/cmdline-tools/latest"; fi
 yes | "$SDKMANAGER" --licenses >/dev/null || true
 "$SDKMANAGER" --list 2>/dev/null | grep -E 'platforms;android-(3[5-9]|4[0-9])|build-tools;(3[5-9]|4[0-9])|ndk;(27|28|29)' | tail -40 || true
-try_pkg(){ echo "try $1"; yes | "$SDKMANAGER" "$1" >/tmp/sdkmanager-last.log 2>&1 && { echo "OK $1"; return 0; } || { echo "FAIL $1"; tail -5 /tmp/sdkmanager-last.log; return 1; }; }
+try_pkg(){ echo "try $1"; ( set +o pipefail; yes | "$SDKMANAGER" "$1" ) >/tmp/sdkmanager-last.log 2>&1 && { echo "OK $1"; return 0; } || { echo "FAIL $1"; tail -5 /tmp/sdkmanager-last.log; return 1; }; }
 try_pkg "platform-tools" || true
 PLATFORM=""; for v in 37.2 37.1 37.0 37 36 35; do if try_pkg "platforms;android-$v"; then PLATFORM=$v; break; fi; done
 BT=""; for v in 37.0.0 36.1.0 36.0.0 35.0.0; do if try_pkg "build-tools;$v"; then BT=$v; break; fi; done
