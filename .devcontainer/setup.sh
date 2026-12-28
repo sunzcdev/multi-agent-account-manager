@@ -20,6 +20,7 @@ else
 fi
 "$JAVA_HOME/bin/java" -version
 
+
 echo "=== [2/5] Rust + aarch64-linux-android target ==="
 if ! command -v rustup >/dev/null 2>&1; then
   curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --default-toolchain stable
@@ -69,3 +70,23 @@ node --version; npm --version
 npm install --ignore-scripts
 
 echo "=== setup.sh done in $(( $(date +%s) - START ))s ==="
+# Universal image defaults JAVA_HOME to sdkman JDK25 via /etc/profile.d;
+# register Temurin17 in sdkman and make it default so plain `java` is 17.
+if [ -d /usr/local/sdkman ]; then
+  export SDKMAN_DIR=/usr/local/sdkman
+  set +u; source "$SDKMAN_DIR/bin/sdkman-init.sh"; set -u
+  if [ ! -e "$SDKMAN_DIR/candidates/java/17-tem-local" ]; then
+    sdk install java 17-tem-local "$JAVA_HOME"
+  fi
+  sdk default java 17-tem-local
+fi
+
+
+
+
+
+
+
+
+
+
