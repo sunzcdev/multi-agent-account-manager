@@ -34,6 +34,7 @@ if ! grep -qs maam-env-v2 "$HOME/.bashrc"; then cat >> "$HOME/.bashrc" <<'EOS'
 export JAVA_HOME="$HOME/.local/jdk17" ANDROID_HOME="$HOME/Android/Sdk" ANDROID_SDK_ROOT="$HOME/Android/Sdk"
 export NDK_HOME="$HOME/Android/Sdk/ndk/current" ANDROID_NDK_HOME="$HOME/Android/Sdk/ndk/current"
 export PATH="$JAVA_HOME/bin:$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin:$HOME/.cargo/bin:$HOME/.local/go/bin:$PATH"
+export CC_aarch64_linux_android="$NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android26-clang" CXX_aarch64_linux_android="$NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android26-clang++" AR_aarch64_linux_android="$NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-ar"
 EOS
 fi
 step "[5/6] Go (sing-box/native helpers if needed)"
