@@ -4,7 +4,7 @@ set -euo pipefail
 START=$(date +%s); step(){ echo "=== $1 $(date -Is) elapsed=$(( $(date +%s)-START ))s ==="; }
 export JAVA_HOME="$HOME/.local/jdk17" ANDROID_HOME="$HOME/Android/Sdk"
 export ANDROID_SDK_ROOT="$ANDROID_HOME" NDK_HOME="$ANDROID_HOME/ndk/current" ANDROID_NDK_HOME="$ANDROID_HOME/ndk/current"
-export PATH="$JAVA_HOME/bin:$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$HOME/.cargo/bin:$HOME/.local/go/bin:$PATH"
+export PATH="$JAVA_HOME/bin:$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin:$HOME/.cargo/bin:$HOME/.local/go/bin:$PATH"
 step "[1/6] JDK17"
 if [ ! -x "$JAVA_HOME/bin/java" ]; then mkdir -p "$HOME/.local" /tmp/jdk17; curl -fsSL -o /tmp/jdk17.tgz "https://api.adoptium.net/v3/binary/latest/17/ga/linux/x64/jdk/hotspot/normal/eclipse"; tar -xzf /tmp/jdk17.tgz -C /tmp/jdk17 --strip-components=1; rm -rf "$JAVA_HOME"; mv /tmp/jdk17 "$JAVA_HOME"; fi
 "$JAVA_HOME/bin/java" -version
@@ -33,7 +33,7 @@ if ! grep -qs maam-env-v2 "$HOME/.bashrc"; then cat >> "$HOME/.bashrc" <<'EOS'
 # maam-env-v2
 export JAVA_HOME="$HOME/.local/jdk17" ANDROID_HOME="$HOME/Android/Sdk" ANDROID_SDK_ROOT="$HOME/Android/Sdk"
 export NDK_HOME="$HOME/Android/Sdk/ndk/current" ANDROID_NDK_HOME="$HOME/Android/Sdk/ndk/current"
-export PATH="$JAVA_HOME/bin:$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$HOME/.cargo/bin:$HOME/.local/go/bin:$PATH"
+export PATH="$JAVA_HOME/bin:$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin:$HOME/.cargo/bin:$HOME/.local/go/bin:$PATH"
 EOS
 fi
 step "[5/6] Go (sing-box/native helpers if needed)"
